@@ -93,7 +93,11 @@ public class AbstractConsoleLogger<T: OutputStream>: ConsoleLogger{
             guard let self = self else { return }
             
             let handle = isError ? self.errorHandle : self.outputHandle
-            guard let data = handle?.availableData else { return }
+            guard let rawData = handle?.availableData else { return }
+            // Personal build: redact secrets before anything is persisted, and feed the
+            // categorised Documents/Logs diagnostics log.
+            let data = Redactor.redact(data: rawData)
+            DiagnosticsLog.shared.ingest(data, isError: isError)
 
             writeQueue.async {
                 try? self.writeData(data)

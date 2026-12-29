@@ -66,6 +66,7 @@ final class PipelineExecutor: @unchecked Sendable {
             logOperationResult(result: result, loggerType: loggerType, operation: step)
         }
 
+        DiagnosticsLog.breadcrumb("pipeline.\(step) app=\(downloadingApp.bundleIdentifier)", category: .install)
         do {
             switch step {
             case .preflightChecks:
