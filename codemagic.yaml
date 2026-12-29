@@ -1,0 +1,38 @@
+# Personal build: unsigned SideStore IPA on Codemagic (reuses upstream's build commands).
+# SideStore has no Rust build step any more (minimuxer is pure Swift, em_proxy ships as an
+# XCFramework via SPM), so caching targets SwiftPM checkouts/binaries and DerivedData.
+workflows:
+  sidestore-unsigned:
+    name: SideStore unsigned IPA
+    instance_type: mac_mini_m2
+    max_build_duration: 90
+    environment:
+      xcode: 27.2
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: '*'
+          include: true
+      cancel_previous_builds: true
+    cache:
+      cache_paths:
+        - $HOME/Library/Developer/Xcode/DerivedData
+        - $HOME/Library/Caches/org.swift.swiftpm
+        - $HOME/Library/org.swift.swiftpm
+        - $HOME/Library/Caches/Homebrew
+    scripts:
+      - name: Submodules
+        script: git submodule update --init --recursive --depth 1
+      - name: Tools
+        script: HOMEBREW_NO_AUTO_UPDATE=1 brew install ldid xcbeautify
+      - name: Version
+        script: |
+          MV=$(python3 scripts/ci/workflow.py get-marketing-version)
+          python3 scripts/ci/workflow.py set-marketing-version "${MV}-personal.${BUILD_NUMBER}+$(git rev-parse --short HEAD)"
+      - name: Build (make build, make fakesign, make ipa)
+        script: python3 scripts/ci/workflow.py build
+    artifacts:
+      - SideStore.ipa
+      - SideStore.dSYMs.zip
+      - build/logs/*.log

@@ -1,0 +1,79 @@
+# Personal build: unsigned SideStore IPA (reuses upstream's pr.yml build steps).
+name: Personal SideStore build
+
+on:
+  push:
+    branches: [signin-fix, personal-build]
+  workflow_dispatch:
+
+concurrency:
+  group: personal-${{ github.ref_name }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: xcode-27
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          fetch-depth: 1
+
+      - run: brew install ldid xcbeautify
+
+      - name: Setup Env
+        run: |
+          MARKETING_VERSION=$(python3 scripts/ci/workflow.py get-marketing-version)
+          SHORT_COMMIT=$(git rev-parse --short HEAD)
+          NORMALIZED_VERSION="${MARKETING_VERSION}-personal.${{ github.run_number }}+${SHORT_COMMIT}"
+          python3 scripts/ci/workflow.py set-marketing-version "$NORMALIZED_VERSION"
+          echo "MARKETING_VERSION=$NORMALIZED_VERSION" | tee -a $GITHUB_ENV
+
+      - name: Setup Xcode
+        uses: maxim-lobanov/setup-xcode@v1.7.0
+        with:
+          xcode-version: "27.2"
+
+      - name: Restore cache
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/Library/Developer/Xcode/DerivedData
+            ~/Library/Caches/org.swift.swiftpm
+            ~/Library/org.swift.swiftpm
+          key: personal-xcode-${{ github.ref_name }}-${{ hashFiles('AltStore.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved', 'Dependencies/**/Package.swift') }}
+          restore-keys: |
+            personal-xcode-${{ github.ref_name }}-
+            personal-xcode-
+
+      - name: Build (upstream workflow.py build = make build, make fakesign, make ipa)
+        run: |
+          python3 scripts/ci/workflow.py build
+          mv SideStore.ipa SideStore-${{ env.MARKETING_VERSION }}.ipa
+          (cd build/logs && zip -r -9 ../../build-logs.zip .) || true
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: SideStore-${{ env.MARKETING_VERSION }}.ipa
+          path: SideStore-${{ env.MARKETING_VERSION }}.ipa
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: build-logs-${{ github.run_number }}
+          path: |
+            build-logs.zip
+            build/logs/
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="personal-${{ github.ref_name }}-${{ github.run_number }}"
+          gh release create "$TAG" "SideStore-${{ env.MARKETING_VERSION }}.ipa" SideStore.dSYMs.zip \
+            --target "${{ github.sha }}" --prerelease \
+            --title "SideStore ${{ env.MARKETING_VERSION }} (personal build, unsigned)" \
+            --notes "Unsigned IPA built from ${{ github.sha }} on branch ${{ github.ref_name }}. Sign/install with SideStore, iLoader or LiveContainer. Based on SideStore (AGPL-3.0); see Dependencies/PERSONAL_BUILD_NOTICE.md."
