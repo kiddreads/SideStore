@@ -10,11 +10,20 @@ import Foundation
 import SideSign
 
 enum AnisetteProvider {
+    // Personal build: bounded waits so a stalled server/emulator surfaces as a clear error
+    // instead of an endless spinner. Needs proper testing.
+    static let odaTimeout: TimeInterval = 90
+    static let remoteTimeout: TimeInterval = 75
+
     static func fetch(handler: AnisetteServerHandler? = nil) async throws -> ALTAnisetteData {
         if UserDefaults.standard.useOnDeviceAnisette {
             debugLog("[AnisetteProvider] Fetching anisette via On-Device Anisette (ODA)...")
             do {
-                return try await OnDeviceAnisetteManager.shared.fetchAnisetteData()
+                return try await SignInCrashRecovery.withODAMarker {
+                    try await withTimeout(odaTimeout, NSLocalizedString("On-Device Anisette", comment: "")) {
+                        try await OnDeviceAnisetteManager.shared.fetchAnisetteData()
+                    }
+                }
             } catch {
                 // On-device anisette provisioning is currently broken on Apple's side
                 // (-45063 / -22410 / "Apple PTM/TK endpoint returned HTTP 401";
@@ -24,7 +33,11 @@ enum AnisetteProvider {
             }
         }
         debugLog("[AnisetteProvider] Fetching anisette via remote server...")
-        return try await fetchRemote(handler: handler)
+        DiagnosticsLog.breadcrumb("anisette.remote.begin", category: .anisette)
+        defer { DiagnosticsLog.breadcrumb("anisette.remote.end", category: .anisette) }
+        return try await withTimeout(remoteTimeout, NSLocalizedString("The anisette server", comment: "")) {
+            try await fetchRemote(handler: handler)
+        }
     }
 
     private static func fetchRemote(handler: AnisetteServerHandler? = nil) async throws -> ALTAnisetteData {
