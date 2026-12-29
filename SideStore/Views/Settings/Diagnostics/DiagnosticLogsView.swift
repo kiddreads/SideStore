@@ -36,12 +36,12 @@ struct DiagnosticLogsView: View {
                         DiagnosticsLog.shared.log(.general, "Verbose diagnostics \(newValue ? "enabled" : "disabled")")
                     }
                 ))
-                Button("Share All Logs") {
+                SwiftUI.Button("Share All Logs") {
                     DiagnosticsLog.shared.flush()
                     shareItems = DiagnosticsLog.shared.allLogFiles()
                     isSharing = !shareItems.isEmpty
                 }
-                Button("Clear Logs", role: .destructive) { confirmClear = true }
+                SwiftUI.Button("Clear Logs", role: .destructive) { confirmClear = true }
             }
 
             Section(header: Text("Files")) {
@@ -96,7 +96,7 @@ struct DiagnosticLogFileView: View {
         .navigationTitle(url.lastPathComponent)
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
-                Button { isSharing = true } label: { Image(systemName: "square.and.arrow.up") }
+                SwiftUI.Button { isSharing = true } label: { Image(systemName: "square.and.arrow.up") }
             }
         }
         .sheet(isPresented: $isSharing) { ActivityView(items: [url]) }
