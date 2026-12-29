@@ -430,7 +430,7 @@
 				A8C37033302DA84D0010213A /* XCRemoteSwiftPackageReference "Starscream" */,
 				A8C37037302DA8D90010213A /* XCRemoteSwiftPackageReference "SemanticVersion" */,
 				A87939D1303A89C9004D9227 /* XCLocalSwiftPackageReference "Dependencies/minimuxer" */,
-				A8E8DEA43059BC8800F69B47 /* XCRemoteSwiftPackageReference "CodeSignKit" */,
+				A8E8DEA43059BC8800F69B47 /* XCLocalSwiftPackageReference "Dependencies/CodeSignKit" */,
 			);
 			productRefGroup = BFD2476B2284B9A500981D42 /* Products */;
 			projectDirPath = "";
@@ -950,6 +950,10 @@
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
+		A8E8DEA43059BC8800F69B47 /* XCLocalSwiftPackageReference "Dependencies/CodeSignKit" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Dependencies/CodeSignKit;
+		};
 		A87939D1303A89C9004D9227 /* XCLocalSwiftPackageReference "Dependencies/minimuxer" */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = Dependencies/minimuxer;
@@ -1001,14 +1005,6 @@
 				minimumVersion = 0.4.0;
 			};
 		};
-		A8E8DEA43059BC8800F69B47 /* XCRemoteSwiftPackageReference "CodeSignKit" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/mahee96/CodeSignKit";
-			requirement = {
-				branch = main;
-				kind = branch;
-			};
-		};
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -1043,12 +1039,12 @@
 		};
 		A8E8DEA53059BC8800F69B47 /* CodeSignKit */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = A8E8DEA43059BC8800F69B47 /* XCRemoteSwiftPackageReference "CodeSignKit" */;
+			package = A8E8DEA43059BC8800F69B47 /* XCLocalSwiftPackageReference "Dependencies/CodeSignKit" */;
 			productName = CodeSignKit;
 		};
 		A8E8DEA83059BC9800F69B47 /* CodeSignKit */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = A8E8DEA43059BC8800F69B47 /* XCRemoteSwiftPackageReference "CodeSignKit" */;
+			package = A8E8DEA43059BC8800F69B47 /* XCLocalSwiftPackageReference "Dependencies/CodeSignKit" */;
 			productName = CodeSignKit;
 		};
 		A8F5E9AE30422E3600DBD7E1 /* SideSign */ = {
