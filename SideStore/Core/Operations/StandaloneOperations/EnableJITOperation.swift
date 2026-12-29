@@ -30,6 +30,7 @@ final class EnableJITOperation: BaseStandaloneOperation<StandaloneOperationConte
     override func execute(parentProgress: Progress?) async throws -> Bool {
         let startTime = CFAbsoluteTimeGetCurrent()
         debugLog("[EnableJITOperation] execute() started")
+        DiagnosticsLog.breadcrumb("jit.enable", category: .jit)
         defer {
             let elapsed = CFAbsoluteTimeGetCurrent() - startTime
             debugLog("[EnableJITOperation] execute() took: \(String(format: "%.3fs", elapsed))")

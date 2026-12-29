@@ -104,6 +104,12 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
 
         // register crash handler
         setupCrashHandler()
+
+        // Personal build: categorised Documents/Logs diagnostics + async-signal-safe crash
+        // handler (installed after the one above so it is the one that runs), then recover
+        // from crashes that would otherwise repeat on every sign-in/launch.
+        let previousCrashStep = DiagnosticsLog.shared.startSession()
+        SignInCrashRecovery.handleLaunch(previousCrashStep: previousCrashStep)
         
         UNUserNotificationCenter.current().delegate = self
         
