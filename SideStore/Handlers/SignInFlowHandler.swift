@@ -49,6 +49,12 @@ class SignInFlowHandler: AnyObject, SignInHandler, AnisetteServerHandler {
         
         if let _ = self.presentedAuthVC {
             return try await withCheckedThrowingContinuation { continuation in
+                // Personal build: never silently drop a pending continuation (it would hang the
+                // previous waiter forever); cancel it before replacing.
+                if let stale = self.credentialsContinuation {
+                    self.credentialsContinuation = nil
+                    stale.resume(throwing: OperationError.cancelled)
+                }
                 self.credentialsContinuation = continuation
             }
         }
@@ -124,6 +130,7 @@ class SignInFlowHandler: AnyObject, SignInHandler, AnisetteServerHandler {
     
     @MainActor
     func verificationCode(for request: TwoFactorRequest) async throws -> TwoFactorResponse {
+        DiagnosticsLog.breadcrumb("auth.2fa.prompt", category: .auth)
         guard self.isPresenterAvailable else {
             throw OperationError.invalidParameters("SignInFlowHandler: Cannot prompt for 2FA verification code because presenting view controller is unavailable")
         }

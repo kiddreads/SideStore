@@ -10,13 +10,30 @@ import Foundation
 import SideSign
 
 enum AnisetteProvider {
+    // Personal build: bounded waits so a stalled server/emulator surfaces as a clear error
+    // instead of an endless spinner. Needs proper testing.
+    static let odaTimeout: TimeInterval = 90
+    static let remoteTimeout: TimeInterval = 75
+
     static func fetch(handler: AnisetteServerHandler? = nil) async throws -> ALTAnisetteData {
         if UserDefaults.standard.useOnDeviceAnisette {
             debugLog("[AnisetteProvider] Fetching anisette via On-Device Anisette (ODA)...")
-            return try await OnDeviceAnisetteManager.shared.fetchAnisetteData()
-        } else {
-            debugLog("[AnisetteProvider] Fetching anisette via remote server...")
-            return try await fetchRemote(handler: handler)
+            do {
+                return try await SignInCrashRecovery.withODAMarker {
+                    try await withTimeout(odaTimeout, NSLocalizedString("On-Device Anisette", comment: "")) {
+                        try await OnDeviceAnisetteManager.shared.fetchAnisetteData()
+                    }
+                }
+            } catch {
+                // Personal build: fall back to remote anisette servers instead of failing outright.
+                debugLog("[AnisetteProvider] ODA fetch failed (\(error.localizedDescription)); falling back to remote anisette servers...")
+            }
+        }
+        debugLog("[AnisetteProvider] Fetching anisette via remote server...")
+        DiagnosticsLog.breadcrumb("anisette.remote.begin", category: .anisette)
+        defer { DiagnosticsLog.breadcrumb("anisette.remote.end", category: .anisette) }
+        return try await withTimeout(remoteTimeout, NSLocalizedString("The anisette server", comment: "")) {
+            try await fetchRemote(handler: handler)
         }
     }
 

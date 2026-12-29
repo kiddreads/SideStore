@@ -102,6 +102,7 @@ final class SignInOperation: BaseStandaloneOperation<StandaloneOperationContext,
         if self.isCancelled { throw OperationError.cancelled }
 
         // Resolve Team & Save State
+        DiagnosticsLog.breadcrumb("auth.team.fetch", category: .auth)
         let team = try await self.fetchTeam(for: account, session: session)
         try await self.saveTeamAndAccount(team, makeActive: true)
         reportProgress(stepWeight * 2)
@@ -143,7 +144,9 @@ final class SignInOperation: BaseStandaloneOperation<StandaloneOperationContext,
     private func signIn(appleID: String, password: String) async throws -> (ALTAccount, ALTAppleAPISession) {
         self.appleIDEmailAddress = appleID
         
+        DiagnosticsLog.breadcrumb("auth.signin.failover", category: .auth)
         let (account, session) = try await self.signInWithFailover(appleID: appleID, password: password)
+        DiagnosticsLog.breadcrumb("auth.keychain.save", category: .auth)
 
         AuthManager.shared.adsid = session.dsid
         AuthManager.shared.xcodeToken = session.authToken
@@ -177,7 +180,11 @@ final class SignInOperation: BaseStandaloneOperation<StandaloneOperationContext,
                 try await self.checkSignInCancelled()
                 await self.signInHandler.showSignInAttempt(attempt.number)
 
-                let (anisetteData, identity) = try await AnisetteProvider.fetchForSignIn(attempt)
+                DiagnosticsLog.breadcrumb("auth.attempt.\(attempt.number).anisette", category: .auth)
+                let (anisetteData, identity) = try await withTimeout(AnisetteProvider.remoteTimeout, NSLocalizedString("The anisette server", comment: "")) {
+                    try await AnisetteProvider.fetchForSignIn(attempt)
+                }
+                DiagnosticsLog.breadcrumb("auth.attempt.\(attempt.number).gsa", category: .auth)
                 let result = try await self.authenticate(appleID: appleID, password: password, anisetteData: anisetteData)
                 AnisetteProvider.save(identity, from: attempt)
                 return result
@@ -188,7 +195,11 @@ final class SignInOperation: BaseStandaloneOperation<StandaloneOperationContext,
 
             self.debugLog("[SignInOperation] No server signed in. Trying On-Device Anisette once...")
             do {
-                let anisetteData = try await OnDeviceAnisetteManager.shared.fetchAnisetteData()
+                let anisetteData = try await SignInCrashRecovery.withODAMarker {
+                    try await withTimeout(AnisetteProvider.odaTimeout, NSLocalizedString("On-Device Anisette", comment: "")) {
+                        try await OnDeviceAnisetteManager.shared.fetchAnisetteData()
+                    }
+                }
                 return try await self.authenticate(appleID: appleID, password: password, anisetteData: anisetteData)
             } catch let onDeviceError {
                 self.debugLog("[SignInOperation] On-Device Anisette failed: \(onDeviceError)")
@@ -229,6 +240,7 @@ final class SignInOperation: BaseStandaloneOperation<StandaloneOperationContext,
 
         // 1. Resolve Certificate (Custom vs Developer Portal)
         self.verboseLog("[SignInOperation] Resolving signing certificate...")
+        DiagnosticsLog.breadcrumb("auth.cert.resolve", category: .signing)
         let resolvedCertificate: ALTCertificate?
         if let certificate = try await self.certificateFlow.resolveCertificate(for: team) {
             self.debugLog("[SignInOperation] Resolved signing certificate (serial: \(certificate.serialNumber)).")
@@ -242,6 +254,7 @@ final class SignInOperation: BaseStandaloneOperation<StandaloneOperationContext,
         // 2. Register Current Device
         if !self.skipDeviceRegistration {
             self.verboseLog("[SignInOperation] Registering current device...")
+            DiagnosticsLog.breadcrumb("auth.device.register", category: .auth)
             if let device = try await self.deviceRegistrationFlow.registerCurrentDevice(for: team) {
                 self.debugLog("[SignInOperation] Registered current device UDID: \(device.identifier).")
                 reportProgress(stepWeight * 3)
