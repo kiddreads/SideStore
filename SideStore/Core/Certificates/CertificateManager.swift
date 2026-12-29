@@ -66,12 +66,16 @@ public final class CertificateManager: @unchecked Sendable {
         }
         let password = Keychain.shared.signingCertificatePassword
         do {
+            // Breadcrumb: if the parser traps on a corrupt p12 (#1630), the next launch clears it.
+            DiagnosticsLog.breadcrumb("cert.load (\(data.count) bytes)", category: .signing)
             let cert = try Self.parse(data, password: password)
+            DiagnosticsLog.breadcrumb("cert.loaded", category: .signing)
             let active = ActiveSigningCertificate(certificate: cert, p12Data: data, password: password)
             self.activeCertificate = active
             debugLog("[CertificateManager] loadActiveCertificate: Successfully loaded certificate (serial: \(cert.serialNumber)).")
             return active
         } catch {
+            DiagnosticsLog.breadcrumb("cert.loadFailed (thrown, not a crash)", category: .signing)
             debugLog("[CertificateManager] loadActiveCertificate failed to load/decrypt certificate: \(error)")
             self.activeCertificate = nil
             throw error

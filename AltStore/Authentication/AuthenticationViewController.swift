@@ -95,6 +95,19 @@ final class AuthenticationViewController: UIViewController
         self.update()
     }
     
+    override func viewDidAppear(_ animated: Bool)
+    {
+        super.viewDidAppear(animated)
+
+        // Personal build: tell the user about any automatic crash recovery from last launch.
+        if let message = SignInCrashRecovery.consumeRecoveryMessage()
+        {
+            let alert = UIAlertController(title: NSLocalizedString("Recovered From a Crash", comment: ""), message: message, preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: NSLocalizedString("OK", comment: ""), style: .default))
+            self.present(alert, animated: true)
+        }
+    }
+
     override func viewDidDisappear(_ animated: Bool)
     {
         super.viewDidDisappear(animated)
@@ -159,13 +172,27 @@ private extension AuthenticationViewController
     @IBAction func authenticate()
     {
         guard let (emailAddress, password) = self.validate() else { return }
-        
+
+        // Personal build: ignore repeated taps / Return presses while an attempt is running.
+        // A second submit used to overwrite the pending completion handler of the first one.
+        guard !self.signInButton.isIndicatingActivity else {
+            DiagnosticsLog.shared.log(.auth, "Sign-in already in progress; ignoring repeated submit.")
+            return
+        }
+        guard let authenticationHandler = self.authenticationHandler else {
+            DiagnosticsLog.shared.log(.auth, "Sign-in tapped but no authentication handler is attached.")
+            return
+        }
+        DiagnosticsLog.breadcrumb("auth.submit", category: .auth)
+
         self.appleIDTextField.resignFirstResponder()
         self.passwordTextField.resignFirstResponder()
         
         self.signInButton.isIndicatingActivity = true
         
-        self.authenticationHandler?(emailAddress, password) { (result) in
+        authenticationHandler(emailAddress, password) { [weak self] (result) in
+            DiagnosticsLog.breadcrumb("auth.result", category: .auth)
+            guard let self = self else { return }
             switch result
             {
             case .failure(DeveloperPortalError.userCancelled):
@@ -183,7 +210,7 @@ private extension AuthenticationViewController
             case .failure(let error):
                 debugLog("AuthenticationViewController: Authentication failed with error: \(error)")
                 DispatchQueue.main.async {
-                    let displayedError = Self.errorForPresentation(error)
+                    let displayedError = Self.addingSignInHint(to: Self.errorForPresentation(error))
                     let error = displayedError.withLocalizedTitle(NSLocalizedString("Failed to Sign In", comment: ""))
                     let toastView = ToastView(error: error)
                     toastView.show(in: self)
@@ -220,6 +247,33 @@ private extension AuthenticationViewController
         self.dismiss(animated: true) { [weak self] in
             self?.completionHandler?(nil)
         }
+    }
+
+    /// Personal build: explain the Apple/anisette error codes users actually hit (see issues
+    /// #1857, #1861, #1862, #1765, #1883) instead of only showing the raw message.
+    nonisolated private static func addingSignInHint(to error: NSError) -> NSError
+    {
+        let text = "\(error.localizedDescription) \(error.code) \(error)"
+        let hint: String?
+        if text.contains("-29004") || text.contains("environment mismatch") {
+            hint = NSLocalizedString("Apple rejected this anisette identity (-29004). Try again (a new identity is generated automatically), or pick another server in Settings → Anisette Servers and use “Reset adi.pb” in User Customizations.", comment: "")
+        } else if text.contains("-20970") {
+            hint = NSLocalizedString("If your password is definitely correct, Apple rejected the sign-in client rather than your credentials (-20970). Wait a few minutes or switch anisette server, then try again.", comment: "")
+        } else if text.contains("-45063") || text.contains("-45061") || text.contains("ADI") || text.contains("PTM/TK") {
+            hint = NSLocalizedString("Anisette provisioning failed. Turn off On-Device Anisette in Settings → User Customizations, choose another anisette server, and try again.", comment: "")
+        } else if (error.domain == NSURLErrorDomain && [NSURLErrorTimedOut, NSURLErrorNotConnectedToInternet, NSURLErrorNetworkConnectionLost, NSURLErrorCannotConnectToHost].contains(error.code)) || error is TimeoutError {
+            hint = NSLocalizedString("Couldn't reach Apple or the anisette server. Check Wi-Fi and LocalDevVPN, then try again.", comment: "")
+        } else {
+            hint = nil
+        }
+        DiagnosticsLog.shared.log(.auth, "Sign-in failed: domain=\(error.domain) code=\(error.code) hint=\(hint != nil)")
+        guard let hint else { return error }
+        // Flat error on purpose: the toast renders underlying errors instead of our text if
+        // NSUnderlyingError is present. The full original error is still in the logs.
+        let description = ErrorProcessing(.localizedDescription).getDescription(error: error)
+        return NSError(domain: error.domain, code: error.code, userInfo: [
+            NSLocalizedDescriptionKey: "\(description)\n\n\(hint)"
+        ])
     }
 
     nonisolated private static func errorForPresentation(_ error: Error) -> NSError

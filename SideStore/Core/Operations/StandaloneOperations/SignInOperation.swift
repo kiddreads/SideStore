@@ -105,6 +105,7 @@ final class SignInOperation: BaseStandaloneOperation<StandaloneOperationContext,
         if self.isCancelled { throw OperationError.cancelled }
 
         // Resolve Team & Save State
+        DiagnosticsLog.breadcrumb("auth.team.fetch", category: .auth)
         let team = try await self.fetchTeam(for: account, session: session)
         try await self.saveTeamAndAccount(team, makeActive: true)
         reportProgress(stepWeight * 2)
@@ -145,11 +146,13 @@ final class SignInOperation: BaseStandaloneOperation<StandaloneOperationContext,
     private func signIn(appleID: String, password: String) async throws -> (ALTAccount, ALTAppleAPISession) {
         self.appleIDEmailAddress = appleID
         
+        DiagnosticsLog.breadcrumb("auth.anisette.fetch", category: .auth)
         let anisetteData = try await self.getAnisetteData()
         let handler = self.signInHandler
         
         let xcodeVersion = await AnisetteConfigManager.shared.resolvedXcodeVersion()
 
+        DiagnosticsLog.breadcrumb("auth.gsa.srp", category: .auth)
         let (account, session) = try await AuthManager.shared.signIn(
             appleID: appleID,
             password: password,
@@ -163,6 +166,7 @@ final class SignInOperation: BaseStandaloneOperation<StandaloneOperationContext,
             }
         )
         
+        DiagnosticsLog.breadcrumb("auth.keychain.save", category: .auth)
         AuthManager.shared.adsid = session.dsid
         AuthManager.shared.xcodeToken = session.authToken
         AuthManager.shared.currentAppleID = appleID
@@ -181,6 +185,7 @@ final class SignInOperation: BaseStandaloneOperation<StandaloneOperationContext,
 
         // 1. Resolve Certificate (Custom vs Developer Portal)
         self.verboseLog("[SignInOperation] Resolving signing certificate...")
+        DiagnosticsLog.breadcrumb("auth.cert.resolve", category: .signing)
         let resolvedCertificate: ALTCertificate?
         if let certificate = try await self.certificateFlow.resolveCertificate(for: team) {
             self.debugLog("[SignInOperation] Resolved signing certificate (serial: \(certificate.serialNumber)).")
@@ -194,6 +199,7 @@ final class SignInOperation: BaseStandaloneOperation<StandaloneOperationContext,
         // 2. Register Current Device
         if !self.skipDeviceRegistration {
             self.verboseLog("[SignInOperation] Registering current device...")
+            DiagnosticsLog.breadcrumb("auth.device.register", category: .auth)
             if let device = try await self.deviceRegistrationFlow.registerCurrentDevice(for: team) {
                 self.debugLog("[SignInOperation] Registered current device UDID: \(device.identifier).")
                 reportProgress(stepWeight * 3)
